@@ -62,7 +62,7 @@ The case in `case/` is built around the original display.
 | <img src="docs/menus/03_threshold_down.jpg" width="300"> | **3. Tr.hold DN.** Sink threshold (m/s). The sink tone starts below it. |
 | <img src="docs/menus/04_light.jpg" width="300"> | **4. Light.** Climb/sink LEDs on/off. |
 | <img src="docs/menus/05_button_sound.jpg" width="300"> | **5. But. sound.** Button click on/off. |
-| <img src="docs/menus/06_volume.jpg" width="300"> | **6. Volume.** OFF / LOW / MED / HIGH (PWM duty). |
+| <img src="docs/menus/06_volume.jpg" width="300"> | **6. Volume.** OFF / LOW / MED / HIGH. |
 | <img src="docs/menus/06_base_freq.jpg" width="300"> | **6. Base freq.** Base tone, 500–1200 Hz. |
 | <img src="docs/menus/06_buzzer.jpg" width="300"> | **6. Buzzer.** Weak-lift buzzer start: −0.3 / −0.2 / −0.1 / 0.0 m/s or OFF. |
 | <img src="docs/menus/07_response.jpg" width="300"> | **7. Resp.** Fusion response, 1–5, shown as the filter time constant. |
