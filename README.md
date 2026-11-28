@@ -31,6 +31,24 @@ Arduino Nano paragliding vario with baro/IMU fusion. Based on the original NX-VA
 | Buttons 1 / 2 / 3 | D4 / D5 / D6, 10K pull-down (pressed = HIGH) |
 | LED green / red | D7 / D8 |
 
+## Parts list
+
+| Qty | Part | Notes |
+|---|---|---|
+| 1 | Arduino Nano V3 (ATmega328P) | Old or new bootloader |
+| 1 | BMP180 module (GY-68) | Powered from 3.3 V |
+| 1 | MPU6050 module (GY-521) | Powered from 5 V |
+| 1 | LCD1602 I2C | Waveshare LCD1602 I2C, or standard 1602 + PCF8574 backpack (see Display) |
+| 1 | Passive piezo buzzer | Driven directly from D3 |
+| 3 | Tactile push button, 6×6 mm, 4-pin | With printed button caps (`case/`) |
+| 3 | Resistor 10 kΩ | Button pull-downs |
+| 1 | LED, green | Climb |
+| 1 | LED, red | Sink |
+| 2 | Resistor 220 Ω | LED series resistors |
+| 1 | 9 V battery + clip | Into VIN |
+| 1 | Latching power switch | In series with the battery + |
+| — | Wire, case screws | |
+
 ### Display
 
 The original NX-VARIO uses a standard 1602 LCD with a PCF8574 I2C backpack (0x27). This build uses a **Waveshare LCD1602 I2C** module instead (AiP31068L controller, 0x3E, no backlight control). Pick the firmware that matches your display:
