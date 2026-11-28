@@ -65,7 +65,7 @@ The case in `case/` is built around the original display.
 | <img src="docs/menus/06_volume.jpg" width="300"> | **6. Volume.** OFF / LOW / MED / HIGH. |
 | <img src="docs/menus/06_base_freq.jpg" width="300"> | **6. Base freq.** Base tone, 500–1200 Hz. |
 | <img src="docs/menus/06_buzzer.jpg" width="300"> | **6. Buzzer.** Weak-lift buzzer start: −0.3 / −0.2 / −0.1 / 0.0 m/s or OFF. |
-| <img src="docs/menus/07_response.jpg" width="300"> | **7. Resp.** Fusion response, 1–5, shown as the filter time constant. |
+| <img src="docs/menus/07_response.jpg" width="300"> | **7. Resp.** Responsivness, from 1-5 ( 1 being the more responsive, 5 being the less |
 | <img src="docs/menus/08_average.jpg" width="300"> | **8. Average.** Averaging window for the main-screen vario: 5 / 10 / 15 / 20 / 30 s or OFF. |
 | <img src="docs/menus/09_auto_start.jpg" width="300"> | **9. Auto start.** Take-off detection. Audio is muted on the ground until take-off. |
 | <img src="docs/menus/10_factory_reset.jpg" width="300"> | **10. Factory reset.** Restores default settings (calibration is kept). |
