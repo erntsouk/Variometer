@@ -93,6 +93,14 @@ The Waveshare LCD1602 I2C used in this build is a different module, with a diffe
 - use the standard 1602 + backpack with `nx_vario_lcd_i2c/` and print the case unchanged, or
 - adapt the top part (window and mounts) to the Waveshare module.
 
+## License
+
+- **Firmware, code and documentation:** [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). No commercial use.
+- **Photos and video:** all rights reserved. Do not reuse.
+- **Case:** CC BY by XONIX2004 (see `case/LICENSE.txt`).
+
+See [LICENSE.md](LICENSE.md).
+
 ## Credits
 
 The original NX-VARIO design, firmware and case are by **XONIX2004**: https://www.thingiverse.com/XONIX2004
