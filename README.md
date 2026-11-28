@@ -4,6 +4,10 @@ Arduino Nano paragliding vario with baro/IMU fusion. Based on the original NX-VA
 
 ![Wiring](docs/wiring.png)
 
+## Demo
+
+[▶ Watch the demo video (MP4)](docs/video/nx_vario_demo.mp4): the main screen and audio while the unit is moved up and down.
+
 ## Features
 
 - **Fusion:** BMP180 + MPU6050, using a third-order complementary filter whose states are altitude, climb rate and accelerometer bias. The gain is selectable in the menu (Response). Response is about 50 ms.
@@ -48,12 +52,33 @@ The case in `case/` is built around the original display.
 - Values marked `CAN BE CHANGED!!!` are the tuning parameters.
 - Run the calibration (menu 11) once after assembly. Place the vario still on each face and press button 3.
 
+## Menus
+
+| | |
+|---|---|
+| <img src="docs/menus/01_sea_pressure.jpg" width="300"> | **1. Sea pres.** QNH in hPa. Altitude is recalculated live. |
+| <img src="docs/menus/01_set_altitude.jpg" width="300"> | **1. Set alt.** Enter a known altitude and QNH is calculated from it. Toggle between QNH and altitude on the same page. |
+| <img src="docs/menus/02_threshold_up.jpg" width="300"> | **2. Tr.hold UP.** Climb threshold (m/s). Climb beeps start above it. |
+| <img src="docs/menus/03_threshold_down.jpg" width="300"> | **3. Tr.hold DN.** Sink threshold (m/s). The sink tone starts below it. |
+| <img src="docs/menus/04_light.jpg" width="300"> | **4. Light.** Climb/sink LEDs on/off. |
+| <img src="docs/menus/05_button_sound.jpg" width="300"> | **5. But. sound.** Button click on/off. |
+| <img src="docs/menus/06_volume.jpg" width="300"> | **6. Volume.** OFF / LOW / MED / HIGH (PWM duty). |
+| <img src="docs/menus/06_base_freq.jpg" width="300"> | **6. Base freq.** Base tone, 500–1200 Hz. |
+| <img src="docs/menus/06_buzzer.jpg" width="300"> | **6. Buzzer.** Weak-lift buzzer start: −0.3 / −0.2 / −0.1 / 0.0 m/s or OFF. |
+| <img src="docs/menus/07_response.jpg" width="300"> | **7. Resp.** Fusion response, 1–5, shown as the filter time constant. |
+| <img src="docs/menus/08_average.jpg" width="300"> | **8. Average.** Averaging window for the main-screen vario: 5 / 10 / 15 / 20 / 30 s or OFF. |
+| <img src="docs/menus/09_auto_start.jpg" width="300"> | **9. Auto start.** Take-off detection. Audio is muted on the ground until take-off. |
+| <img src="docs/menus/10_factory_reset.jpg" width="300"> | **10. Factory reset.** Restores default settings (calibration is kept). |
+| | **11. Cal.** 6-face accelerometer calibration. |
+| | **12. Info.** Firmware version, temperature, loop time, free RAM, accelerometer and barometer status. |
+
 ## Files
 
 - `nx_vario/` — firmware, Waveshare display.
 - `nx_vario_lcd_i2c/` — same firmware, standard I2C 1602 display.
 - `tools/mpu_test_v1/` — MPU6050 test sketch.
 - `docs/wiring.png` — wiring diagram.
+- `docs/menus/`, `docs/video/` — menu photos and demo video.
 - `case/` — 3D-printable case (STL).
 
 The commit history contains every version from the original sketch onward.
