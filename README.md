@@ -33,21 +33,21 @@ Arduino Nano paragliding vario with baro/IMU fusion. Based on the original NX-VA
 
 ## Parts list
 
-| Qty | Part | Notes |
-|---|---|---|
-| 1 | Arduino Nano V3 (ATmega328P) | Old or new bootloader |
-| 1 | BMP180 module (GY-68) | Powered from 3.3 V |
-| 1 | MPU6050 module (GY-521) | Powered from 5 V |
-| 1 | LCD1602 I2C | Waveshare LCD1602 I2C, or standard 1602 + PCF8574 backpack (see Display) |
-| 1 | Passive piezo buzzer | Driven directly from D3 |
-| 3 | Tactile push button, 6×6 mm, 4-pin | With printed button caps (`case/`) |
-| 3 | Resistor 10 kΩ | Button pull-downs |
-| 1 | LED, green | Climb |
-| 1 | LED, red | Sink |
-| 2 | Resistor 220 Ω | LED series resistors |
-| 1 | 9 V battery + clip | Into VIN |
-| 1 | Latching power switch | In series with the battery + |
-| — | Wire, case screws | |
+| Qty | Part |
+|---|---|
+| 1 | Arduino Nano V3 (ATmega328P) |
+| 1 | BMP180 module (GY-68) |
+| 1 | MPU6050 module (GY-521) |
+| 1 | LCD1602 I2C |
+| 1 | Passive piezo buzzer |
+| 3 | Tactile push button, 6×6 mm, 4-pin |
+| 3 | Resistor 10 kΩ |
+| 1 | LED, green |
+| 1 | LED, red |
+| 2 | Resistor 220 Ω |
+| 1 | 9 V battery + clip |
+| 1 | Latching power switch |
+| — | Wire, case screws |
 
 ## Display
 
