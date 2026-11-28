@@ -69,8 +69,8 @@ The case in `case/` is built around the original display.
 | <img src="docs/menus/08_average.jpg" width="300"> | **8. Average.** Averaging window for the main-screen vario: 5 / 10 / 15 / 20 / 30 s or OFF. |
 | <img src="docs/menus/09_auto_start.jpg" width="300"> | **9. Auto start.** Take-off detection. Audio is muted on the ground until take-off. |
 | <img src="docs/menus/10_factory_reset.jpg" width="300"> | **10. Factory reset.** Restores default settings (calibration is kept). |
-| | **11. Cal.** 6-face accelerometer calibration. |
-| | **12. Info.** Firmware version, temperature, loop time, free RAM, accelerometer and barometer status. |
+| <img src="docs/menus/11_calibration.jpg" width="300"> | **11. Cal.** 6-face accelerometer calibration. Dots fill in as each face is captured. |
+| <img src="docs/menus/12_info.jpg" width="300"> | **12. Info.** Firmware version, temperature, loop time, free RAM, accelerometer and barometer status. |
 
 ## Files
 
