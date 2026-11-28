@@ -49,7 +49,7 @@ Arduino Nano paragliding vario with baro/IMU fusion. Based on the original NX-VA
 | 1 | Latching power switch | In series with the battery + |
 | — | Wire, case screws | |
 
-### Display
+## Display
 
 The original NX-VARIO uses a standard 1602 LCD with a PCF8574 I2C backpack (0x27). This build uses a **Waveshare LCD1602 I2C** module instead (AiP31068L controller, 0x3E, no backlight control). Pick the firmware that matches your display:
 
