@@ -39,6 +39,14 @@ float vario_up = 0.1;               // CLIMB threshold for the buzzer          -
 float beep;                         // variable for vario sound output
 float Beep_period;                  // variable for vario sound output
 byte sndMode = 0;                   // what is playing: 0 nothing, 1 climb, 2 buzzer, 3 sink
+float varioS = 0;                   // lightly smoothed vario for the sound
+byte sndDeb = 0;                    // how many times in a row the climb was seen
+float wEff = 0.5;                   // filter speed actually used (follows the Response setting)
+// climb tone table (like XC Tracer): slow beeps in weak lift, longer and louder beeps in strong lift
+const float tV[6]    = {0.0, 1.0, 2.0, 3.0, 4.0, 6.0};      // climb rate, m/s
+const int   tCyc[6]  = {600, 540, 470, 400, 350, 320};      // CAN BE CHANGED!!! one beep + gap, ms
+const byte  tDuty[6] = {50, 50, 55, 65, 75, 75};            // CAN BE CHANGED!!! % of the cycle with sound
+const byte  tLoud[6] = {10, 10, 10, 15, 20, 20};            // CAN BE CHANGED!!! loudness x10 (10 = your volume, 20 = double, never above HIGH)
 float vario = 0;                    // vario value
 float varioAvg = 0;                 // averaged vario value for the screen
 float avgAlt[31];                   // altitude snapshots once per second (enough for 30 seconds)
@@ -140,7 +148,7 @@ boolean saveChoice = true;          // selected answer to that question (YES/NO)
 boolean askReset = false;           // is the "Reset all?" question shown
 boolean resetChoice = false;        // selected answer (default NO)
 byte infoCount = 0;                 // which item the info page shows
-#define FW_VERSION "v38"            // program version shown on the info page
+#define FW_VERSION "v39"            // program version shown on the info page
 boolean presChange = false;         // pressure entry mode on/off
 boolean B3Pres = false;             // raise the pressure digit by one when the button is pressed
 boolean TresUPchange = false;       // flag to change the climb threshold with button 3
@@ -405,11 +413,12 @@ void mpuInit()                      // wake up and calibrate - the vario must be
 void fusionUpdate(float hBaro)      // called every time the barometer has a new altitude
 {
   unsigned long now = micros();
-  if (fusInit == false) {hEst = hBaro; vEst = 0; bEst = 0; fusTime = now; fusInit = true; return;}
+  if (fusInit == false) {hEst = hBaro; vEst = 0; bEst = 0; wEff = fOmega; fusTime = now; fusInit = true; return;}
   float dt = (now - fusTime) / 1000000.0;
   fusTime = now;
   if ((dt <= 0) || (dt > 0.5)) {hEst = hBaro; return;}       // after a long pause just resync
   float az = 0;                     // vertical acceleration, m/s2 (0 if there is no MPU6050)
+  boolean turning = false;          // circling (rotating around "up")
   int16_t v[7];
   if (mpuOK && mpuRead(v))
     {
@@ -419,11 +428,12 @@ void fusionUpdate(float hBaro)      // called every time the barometer has a new
       float wx = (v[4] / 131.0 - gbx) * 0.0174533;           // rad/s, bias removed
       float wy = (v[5] / 131.0 - gby) * 0.0174533;
       float wz = (v[6] / 131.0 - gbz) * 0.0174533;
+      turning = (fabs(wx*ux + wy*uy + wz*uz) > 0.1);         // CAN BE CHANGED!!! turning faster than ~6 deg/s
       float nx = ux - (wy*uz - wz*uy) * dt;                  // turn "up" with the gyro
       float ny = uy - (wz*ux - wx*uz) * dt;
       float nz = uz - (wx*uy - wy*ux) * dt;
       float am = sqrt(ax*ax + ay*ay + a_z*a_z);
-      if (fabs(am - g0) < TILT_GATE)                         // only when it is not being shaken or turned: nudge toward measured gravity
+      if ((fabs(am - g0) < TILT_GATE) && (turning == false)) // only when not shaken and not circling: nudge toward measured gravity
         {nx += (ax/am - nx) * TILT_K; ny += (ay/am - ny) * TILT_K; nz += (a_z/am - nz) * TILT_K;}
       float nm = sqrt(nx*nx + ny*ny + nz*nz);
       ux = nx / nm; uy = ny / nm; uz = nz / nm;
@@ -432,7 +442,10 @@ void fusionUpdate(float hBaro)      // called every time the barometer has a new
   float e = hBaro - hEst;           // how far the barometer disagrees
   if (e > 3) {e = 3;}               // a single bad pressure reading (gust, glitch) can't kick the vario
   if (e < -3) {e = -3;}             //
-  float w = fOmega;
+  float wt = fOmega;                // filter speed from the Response setting...
+  if (mpuOK && (turning == false)) {wt = fOmega * 0.6;}      // CAN BE CHANGED!!! ...calmer when still or flying straight
+  wEff += (wt - wEff) * 0.02;       // change smoothly (~1.5 s)
+  float w = wEff;
   hEst += (vEst + 3*w*e) * dt;
   vEst += (az - bEst + 3*w*w*e) * dt;
   bEst -= w*w*w*e * dt;
@@ -1773,47 +1786,54 @@ tempo = millis();                                                       // time 
 fusionUpdate(sensor.alti);                                              // vario = fused climb rate (accelerometer + barometer)
 
 ///// VARIO SOUND OUTPUT /////
-float live = 40;                                                        // beep period that fits the vario right now (ms)
-if ((vario > vario_up) && (vario < 15)) {live = 350 - (vario*80); if (live < 110) {live = 110;}}   // CAN BE CHANGED!!! fastest beep every 110 ms
+varioS += (vario - varioS) * 0.2;                                       // sound follows a lightly smoothed vario (~0.15 s) - no nervous beeps
 if (beep_ON == true)                                                    // if sound mode is ON...
 {                                                                       //
-if ((tempo-beep) > min(Beep_period, live))                              // time for the next sound - stronger lift shortens the wait at once
+boolean busy = ((sndMode == 1) && ((tempo - beep) <= Beep_period)) ||   // a climb beep + its gap is still running - never cut it
+               (((sndMode == 2) || (sndMode == 3)) && ((tempo - beep) <= 40));   // buzzer / sink tone: refresh every 40 ms
+if (busy == false)                                                      //
 {                                                                       //
-  beep=tempo;                                                           //
-  if (vario>vario_up && vario<15)                                       // climb sound
+  float on = vario_up;                                                  // start beeping above the climb threshold...
+  if (sndMode == 1) {on = vario_up - 0.05;}                             // CAN BE CHANGED!!! ...keep beeping down to 0.05 below it (no flicker)
+  if ((varioS > on) && (varioS < 15)) {if (sndDeb < 9) {sndDeb++;}}     //
+  else {sndDeb = 0;}                                                    //
+  if (sndDeb >= ((sndMode == 1) ? 1 : 2))                               // climb sound (from silence the climb must be seen twice in a row)
   {                                                                     //
     Alarm = false;                                                      // turn off the alarm
     gLEDtmp = true;                                                     // green LED on climb
+    byte i = 0;                                                         // find where the climb rate sits in the tone table
+    while ((i < 4) && (varioS > tV[i+1])) {i++;}                        //
+    float f = (varioS - tV[i]) / (tV[i+1] - tV[i]);                     //
+    if (f > 1) {f = 1;}                                                 //
+    if (f < 0) {f = 0;}                                                 //
+    Beep_period = tCyc[i] + (tCyc[i+1] - tCyc[i]) * f;                  // one beep + gap
+    float duty = tDuty[i] + (tDuty[i+1] - tDuty[i]) * f;                // how much of it is sound
+    float loud = (tLoud[i] + (tLoud[i+1] - tLoud[i]) * f) / 10.0;       // louder in strong lift
+    beep = tempo;                                                       //
     sndMode = 1;                                                        //
-    Beep_period = live;                                                 //
-    playTone((baseFreq+(250*vario)), live - 50);                        // beep, then a 50 ms gap
+    playTone(baseFreq + 250*varioS, Beep_period * duty / 100);          // pitch rises with the climb
+    unsigned int d = OCR2B * loud;                                      //
+    unsigned int dmax = (unsigned int)OCR2A * volDuty[3] / 100;         // never above the HIGH volume (it distorts)
+    OCR2B = (d < dmax) ? d : dmax;                                      //
   }                                                                     //
-  else if ((buzVals[BuzCount] < 50) && (vario > buzVals[BuzCount]) && (vario <= vario_up))   // buzzer: weak lift, below the climb threshold
+  else if ((buzVals[BuzCount] < 50) && (varioS > buzVals[BuzCount]) && (varioS <= vario_up))   // buzzer: weak lift, below the climb threshold
   {                                                                     //
+    beep = tempo;                                                       //
     sndMode = 2;                                                        //
-    Beep_period = 40;                                                   // refresh every 40 ms - one continuous tone
-    float k = (vario - buzVals[BuzCount]) / (vario_up - buzVals[BuzCount]);   // 0 at the buzzer value ... 1 at the climb threshold
+    float k = (varioS - buzVals[BuzCount]) / (vario_up - buzVals[BuzCount]);   // 0 at the buzzer value ... 1 at the climb threshold
     playTone(baseFreq * (0.6 + 0.4 * k), 150);                          // CAN BE CHANGED!!! pitch rises from 60% of base up to base
     byte d = OCR2B * (0.125 + 0.875 * k);                               // CAN BE CHANGED!!! loudness rises from 1/8 of the beep up to the beep
     OCR2B = (d > 0) ? d : 1;                                            //
   }                                                                     //
-  else if ((vario<vario_down))                      // sink sound
+  else if (varioS < vario_down)                                         // sink sound
   {                                                                     //
     Alarm = false;                                                      // turn off the alarm
     rLEDtmp = true;                                                     // red LED on sink
+    beep = tempo;                                                       //
     sndMode = 3;                                                        //
-    Beep_period=40;                                                     // update pitch every 40 ms (continuous tone)
-    playTone(constrain(int(baseFreq+(baseFreq/5.0)*vario),80,(int)baseFreq),150);   // continuous sink tone: the stronger the sink, the lower the tone
+    playTone(constrain(int(baseFreq+(baseFreq/5.0)*varioS),80,(int)baseFreq),150);   // continuous sink tone: the stronger the sink, the lower the tone
   }                                                                     //
-  else {sndMode = 0; Beep_period = 40;}                                 // silent: look again in 40 ms, so the first beep in lift is never late
-}                                                                       //
-else if ((sndMode == 1) && (toneOff != 0) && (live > 40))              // a climb beep is playing: its pitch follows the vario live
-{                                                                       //
-  long left = (long)(beep + live - 50) - (long)millis();               // keep the 50 ms gap before the next beep
-  long natural = (long)toneOff - (long)millis();                       //
-  if (natural < left) {left = natural;}                                 //
-  if (left > 0) {playTone((baseFreq+(250*vario)), left);}               //
-  else {stopTone();}                                                    //
+  else {sndMode = 0;}                                                   // silent
 }                                                                       //
 }                                                                       //
 else                                                                    // ... otherwise just show "B" next to the vario value and light the LEDs
