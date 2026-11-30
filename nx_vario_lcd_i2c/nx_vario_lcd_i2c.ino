@@ -9,7 +9,14 @@
 #include <math.h>                   // math library (here for the logarithm used to calculate altitude above sea level)
 #define MMHG_TO_HPA 1.33322         // the sensor gives pressure in mmHg; convert to hPa
 BMP180 sensor;                      // 
-LiquidCrystal_I2C lcd(0x27, 16, 2);  // CAN BE CHANGED!!! I2C address of the backpack (0x27 or 0x3F)
+unsigned long lcdNext = 0;          // when the main screen is redrawn next (ms)
+class VarioLCD : public LiquidCrystal_I2C {
+public:
+  VarioLCD(uint8_t addr, uint8_t cols, uint8_t rows) : LiquidCrystal_I2C(addr, cols, rows) {}
+  void clear() { LiquidCrystal_I2C::clear(); lcdNext = 0; }   // after a clear, redraw at once
+};
+
+VarioLCD lcd(0x27, 16, 2);          // CAN BE CHANGED!!! I2C address of the backpack (0x27 or 0x3F)
 #define switchPin1 4                // button 1 pin (D4, as in the wiring diagram)
 #define switchPin2 5                // button 2 pin (D5, as in the wiring diagram)
 #define switchPin3 6                // button 3 pin
@@ -21,14 +28,15 @@ Bounce b1 = Bounce();               // create Bounce object 1 (button debouncing
 Bounce b2 = Bounce();               // create Bounce object 2 (button debouncing)
 Bounce b3 = Bounce();               // create Bounce object 3 (button debouncing)
 
-SBB_CLICK Buttom1(switchPin1,1);    // create the object with (button 1 pin, seconds to hold) - for long press detection
-SBB_CLICK Buttom2(switchPin2,1);    // create the object with (button 2 pin, seconds to hold) - for long press detection
-SBB_CLICK Buttom3(switchPin3,1);    // create the object with (button 3 pin, seconds to hold) - for long press detection
+SBB_CLICK Buttom1(switchPin1,1);           // create the object with (button 1 pin, seconds to hold) - for long press detection
+SBB_CLICK Buttom2(switchPin2,1);           // create the object with (button 2 pin, seconds to hold) - for long press detection
+SBB_CLICK Buttom3(switchPin3,1);           // create the object with (button 3 pin, seconds to hold) - for long press detection
 
 float vario_down = -1.1;            // SINK threshold for the buzzer         - CAN BE CHANGED only together with TrDNcount, take values from the treshDN array!!!
 float vario_up = 0.1;               // CLIMB threshold for the buzzer          - CAN BE CHANGED only together with TrUPcount, take values from the treshUP array!!!
 float beep;                         // variable for vario sound output
 float Beep_period;                  // variable for vario sound output
+byte sndMode = 0;                   // what is playing: 0 nothing, 1 climb, 2 buzzer, 3 sink
 float vario = 0;                    // vario value
 float varioAvg = 0;                 // averaged vario value for the screen
 float avgAlt[31];                   // altitude snapshots once per second (enough for 30 seconds)
@@ -130,7 +138,7 @@ boolean saveChoice = true;          // selected answer to that question (YES/NO)
 boolean askReset = false;           // is the "Reset all?" question shown
 boolean resetChoice = false;        // selected answer (default NO)
 byte infoCount = 0;                 // which item the info page shows
-#define FW_VERSION "v37"            // program version shown on the info page
+#define FW_VERSION "v38"            // program version shown on the info page
 boolean presChange = false;         // pressure entry mode on/off
 boolean B3Pres = false;             // raise the pressure digit by one when the button is pressed
 boolean TresUPchange = false;       // flag to change the climb threshold with button 3
@@ -367,7 +375,7 @@ void mpuInit()                      // wake up and calibrate - the vario must be
   mpuWrite(0x6B, 0x00);             // wake up
   mpuWrite(0x1C, 0x08);             // accelerometer range +-4 g
   mpuWrite(0x1B, 0x00);             // gyro range +-250 deg/s
-  mpuWrite(0x1A, 0x03);             // built-in low-pass filter ~44 Hz
+  mpuWrite(0x1A, 0x05);             // built-in low-pass filter ~10 Hz (the loop runs ~30 Hz, so faster vibration would alias into the vario)
   delay(100);                       //
   int16_t v[7];
   float sx = 0, sy = 0, sz = 0, sgx = 0, sgy = 0, sgz = 0;
@@ -420,6 +428,8 @@ void fusionUpdate(float hBaro)      // called every time the barometer has a new
       az = ((ax*ux + ay*uy + a_z*uz) - g0) * 9.81;           // acceleration along "up", gravity removed
     }
   float e = hBaro - hEst;           // how far the barometer disagrees
+  if (e > 3) {e = 3;}               // a single bad pressure reading (gust, glitch) can't kick the vario
+  if (e < -3) {e = -3;}             //
   float w = fOmega;
   hEst += (vEst + 3*w*e) * dt;
   vEst += (az - bEst + 3*w*w*e) * dt;
@@ -1762,20 +1772,24 @@ tempo = millis();                                                       // time 
 fusionUpdate(sensor.alti);                                              // vario = fused climb rate (accelerometer + barometer)
 
 ///// VARIO SOUND OUTPUT /////
+float live = 40;                                                        // beep period that fits the vario right now (ms)
+if ((vario > vario_up) && (vario < 15)) {live = 350 - (vario*80); if (live < 110) {live = 110;}}   // CAN BE CHANGED!!! fastest beep every 110 ms
 if (beep_ON == true)                                                    // if sound mode is ON...
 {                                                                       //
-if ((tempo-beep)>Beep_period)                                           // 
+if ((tempo-beep) > min(Beep_period, live))                              // time for the next sound - stronger lift shortens the wait at once
 {                                                                       //
   beep=tempo;                                                           //
   if (vario>vario_up && vario<15)                                       // climb sound
   {                                                                     //
     Alarm = false;                                                      // turn off the alarm
     gLEDtmp = true;                                                     // green LED on climb
-    Beep_period = 350-(vario*80);                                       //
-    playTone((baseFreq+(250*vario)),300-(vario*80));                          // play the sound (was 1800)
+    sndMode = 1;                                                        //
+    Beep_period = live;                                                 //
+    playTone((baseFreq+(250*vario)), live - 50);                        // beep, then a 50 ms gap
   }                                                                     //
   else if ((buzVals[BuzCount] < 50) && (vario > buzVals[BuzCount]) && (vario <= vario_up))   // buzzer: weak lift, below the climb threshold
   {                                                                     //
+    sndMode = 2;                                                        //
     Beep_period = 40;                                                   // refresh every 40 ms - one continuous tone
     float k = (vario - buzVals[BuzCount]) / (vario_up - buzVals[BuzCount]);   // 0 at the buzzer value ... 1 at the climb threshold
     playTone(baseFreq * (0.6 + 0.4 * k), 150);                          // CAN BE CHANGED!!! pitch rises from 60% of base up to base
@@ -1786,9 +1800,19 @@ if ((tempo-beep)>Beep_period)                                           //
   {                                                                     //
     Alarm = false;                                                      // turn off the alarm
     rLEDtmp = true;                                                     // red LED on sink
+    sndMode = 3;                                                        //
     Beep_period=40;                                                     // update pitch every 40 ms (continuous tone)
     playTone(constrain(int(baseFreq+(baseFreq/5.0)*vario),80,(int)baseFreq),150);   // continuous sink tone: the stronger the sink, the lower the tone
   }                                                                     //
+  else {sndMode = 0; Beep_period = 40;}                                 // silent: look again in 40 ms, so the first beep in lift is never late
+}                                                                       //
+else if ((sndMode == 1) && (toneOff != 0) && (live > 40))              // a climb beep is playing: its pitch follows the vario live
+{                                                                       //
+  long left = (long)(beep + live - 50) - (long)millis();               // keep the 50 ms gap before the next beep
+  long natural = (long)toneOff - (long)millis();                       //
+  if (natural < left) {left = natural;}                                 //
+  if (left > 0) {playTone((baseFreq+(250*vario)), left);}               //
+  else {stopTone();}                                                    //
 }                                                                       //
 }                                                                       //
 else                                                                    // ... otherwise just show "B" next to the vario value and light the LEDs
@@ -1807,20 +1831,18 @@ if ((tempo-beep)>Beep_period)                                           //
 }                                                                       //
 }                                                                       //
 
-///// OFF FOR VARIO /////
-if ((LED_ON == true)&&(gLEDtmp == true))                                // if (LEDs are on) and (green LED allowed)
-  {digitalWrite(gLED, HIGH); delay(10); digitalWrite(gLED, LOW);}       // green LED on, wait, LED off (off quickly to save battery)
-else if ((LED_ON == false)||(gLEDtmp == false))                         // otherwise, if (LEDs are off) OR (green LED not allowed)
-  {digitalWrite(gLED, LOW);}                                            // green LED off
-if ((LED_ON == true)&&(rLEDtmp == true))                                // if (LEDs are on) and (red LED allowed)
-  {digitalWrite(rLED, HIGH); delay(10); digitalWrite(gLED, LOW);}       // red LED on, wait, LED off (off quickly to save battery)
-else if ((LED_ON == true)||(rLEDtmp == false))                          // otherwise, if (LEDs are off) OR (red LED not allowed)
-  {digitalWrite(rLED, LOW);}                                            // red LED off
+///// LEDS FOR VARIO /////
+if ((LED_ON == true) && (gLEDtmp == true)) {digitalWrite(gLED, HIGH);}  // short flash with each climb beep
+else {digitalWrite(gLED, LOW);}                                         //
+if ((LED_ON == true) && (rLEDtmp == true)) {digitalWrite(rLED, HIGH);}  // short flash with the sink tone
+else {digitalWrite(rLED, LOW);}                                         //
+gLEDtmp = false;                                                        // the flash lasts one loop - no delay() slowing the vario
+rLEDtmp = false;                                                        //
 
 
 ///// START MAIN WINDOW OR MENU /////
 if (MainMenu == false)                                                  // If the MENU is OFF...
-  {lcd_out();}                                                          // main screen output (NOT MENU)
+  {if (millis() >= lcdNext) {lcdNext = millis() + 200; lcd_out();}}   // main screen 5 times a second - leaves more time for the sensors
 else                                                                    // ... otherwise ...
   {Menu();}                                                             // clear the screen and run the MENU
 
