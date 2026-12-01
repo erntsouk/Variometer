@@ -118,8 +118,8 @@ byte calMsg = 0;                    // 0 - nothing, 1 - saved, 2 - failed, 3 - s
 #define CAL_MAGIC 0xCA11            // marks a valid calibration
 struct AccCal {uint16_t magic; float off[3]; float sc[3];};
 
-float treshUP[5] = {0.1, 0.4, 0.5, 0.6, 0.7};                           // climb thresholds                       - CAN BE CHANGED!!! related variables: vario_up and TrUPcount
-float treshDN[5] = {-0.5, -0.7, -0.9, -1.1, -1.3};                      // sink thresholds                        - CAN BE CHANGED!!! related variables: vario_down and TrDNcount
+float treshUP[7] = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7};                 // climb thresholds                       - CAN BE CHANGED!!! related variables: vario_up and TrUPcount
+float treshDN[6] = {-0.5, -0.7, -0.9, -1.1, -1.3, -0.3};                // sink thresholds (-0.3 last, so saved settings keep their place) - CAN BE CHANGED!!! related variables: vario_down and TrDNcount
 
 
 int altTmp = 0;                     // altitude when zeroed with BUTTON 1 (altitude = sensor altitude - altitude saved at that point (altTmp))
@@ -179,7 +179,7 @@ boolean saveChoice = true;          // selected answer to that question (YES/NO)
 boolean askReset = false;           // is the "Reset all?" question shown
 boolean resetChoice = false;        // selected answer (default NO)
 byte infoCount = 0;                 // which item the info page shows
-#define FW_VERSION "v40"            // program version shown on the info page
+#define FW_VERSION "v41"            // program version shown on the info page
 boolean presChange = false;         // pressure entry mode on/off
 boolean B3Pres = false;             // raise the pressure digit by one when the button is pressed
 boolean TresUPchange = false;       // flag to change the climb threshold with button 3
@@ -334,7 +334,7 @@ void loadSettings()
 {
   SavedSettings s;
   EEPROM.get(0, s);
-  if (s.magic == SETTINGS_MAGIC && s.TrUP < 5 && s.TrDN < 5 && s.vol < 4 && s.avg < 6 && s.resp < 5 && s.buz < 6 && s.base >= FREQ_MIN && s.base <= FREQ_MAX && s.presSea > 300.0 && s.presSea < 1200.0)
+  if (s.magic == SETTINGS_MAGIC && s.TrUP < 7 && s.TrDN < 6 && s.vol < 4 && s.avg < 6 && s.resp < 5 && s.buz < 6 && s.base >= FREQ_MIN && s.base <= FREQ_MAX && s.presSea > 300.0 && s.presSea < 1200.0)
     {
       TrUPcount = s.TrUP; TrDNcount = s.TrDN; volCount = s.vol; AvgCount = (s.avg < 6) ? s.avg : 1;
       LED_ON = s.led; button_beep_ON = s.btnBeep; RespCount = s.resp; AutoStart = s.autoStart; baseFreq = s.base; BuzCount = (s.buz < 5) ? s.buz : 4;
@@ -1657,13 +1657,13 @@ if ((b3.update() == 1) && (b3.read() == LOW) && (b3.fell() == 1) && (longpress =
           {                                                                               //
             TresUPchange = true;                                                          //
             TrUPcount++;                                                                  //
-            if (TrUPcount == 5) {TrUPcount = 0;}                                          //
+            if (TrUPcount == 7) {TrUPcount = 0;}                                          //
           }                                                                               //
         if (menuCount == 2)                                                               // ...if we are on the sink threshold page
           {                                                                               //
             TresDNchange = true;                                                          //
             TrDNcount++;                                                                  //
-            if (TrDNcount == 5) {TrDNcount = 0;}                                          //
+            if (TrDNcount == 6) {TrDNcount = 0;}                                          //
           }                                                                               //
         if (menuCount == 3)                                                               // ...if we are on the LEDs ON/OFF page
           {                                                                               //

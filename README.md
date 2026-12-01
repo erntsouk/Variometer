@@ -69,12 +69,13 @@ The case in `case/` is built around the original display.
 
 ## Build notes
 
-- Flash use on the Nano (30,720 bytes max): `nx_vario/` 30,610 bytes (99%), `nx_vario_lcd_i2c/` 30,250 bytes (98%). There is almost no room left.
+- Flash use on the Nano (30,720 bytes max): `nx_vario/` 30,622 bytes (99%), `nx_vario_lcd_i2c/` 30,262 bytes (98%). There is almost no room left.
 - Values marked `CAN BE CHANGED!!!` are the tuning parameters.
 - Run the calibration (menu 11) once after assembly. Place the vario still on each face and press button 3. Info (menu 12) shows `Accel OK cal` when a calibration is loaded.
 
 ## Changelog
 
+- **v41:** more threshold choices: climb 0.1–0.7 m/s in 0.1 steps (added 0.2 and 0.3), sink −0.3 to −1.3 m/s (added −0.3). If a climb threshold above 0.1 was saved, set it again after the update.
 - **v40:** zero tracking (power-on waits for stillness; gyro zero and g0 re-measured after ~3 s still if they drifted); arrows updated every loop with hysteresis, fixing a stale arrow; fixed settings being reset when Average was saved as OFF. `nx_vario_lcd_i2c/` now uses a built-in LCD driver instead of `LiquidCrystal_I2C`.
 - **v39:** XC Tracer-style beep table (slower in weak lift, longer and louder in strong lift); no nervous beeps (full beep cycles, 0.05 m/s hysteresis, double check before the first beep); turn-aware tilt correction; calmer filter when not circling.
 - **v38:** screen at 5 Hz, MPU6050 10 Hz low-pass, pressure-glitch guard, fixed stuck tone above 3.7 m/s, LED fix.
@@ -86,8 +87,8 @@ The case in `case/` is built around the original display.
 |---|---|
 | <img src="docs/menus/01_sea_pressure.jpg" width="300"> | **1. Sea pres.** QNH in hPa. Altitude is recalculated live. |
 | <img src="docs/menus/01_set_altitude.jpg" width="300"> | **1. Set alt.** Enter a known altitude and QNH is calculated from it. Toggle between QNH and altitude on the same page. |
-| <img src="docs/menus/02_threshold_up.jpg" width="300"> | **2. Tr.hold UP.** Climb threshold (m/s). Climb beeps start above it. |
-| <img src="docs/menus/03_threshold_down.jpg" width="300"> | **3. Tr.hold DN.** Sink threshold (m/s). The sink tone starts below it. |
+| <img src="docs/menus/02_threshold_up.jpg" width="300"> | **2. Tr.hold UP.** Climb threshold: 0.1 / 0.2 / 0.3 / 0.4 / 0.5 / 0.6 / 0.7 m/s. Climb beeps start above it. |
+| <img src="docs/menus/03_threshold_down.jpg" width="300"> | **3. Tr.hold DN.** Sink threshold: −0.3 / −0.5 / −0.7 / −0.9 / −1.1 / −1.3 m/s. The sink tone starts below it. |
 | <img src="docs/menus/04_light.jpg" width="300"> | **4. Light.** Climb/sink LEDs on/off. |
 | <img src="docs/menus/05_button_sound.jpg" width="300"> | **5. But. sound.** Button click on/off. |
 | <img src="docs/menus/06_volume.jpg" width="300"> | **6. Volume.** OFF / LOW / MED / HIGH. |
