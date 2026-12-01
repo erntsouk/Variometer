@@ -12,7 +12,9 @@ Arduino Nano paragliding vario with baro/IMU fusion. Based on the original NX-VA
 
 - **Fusion:** BMP180 + MPU6050, using a third-order complementary filter whose states are altitude, climb rate and accelerometer bias. The crossover is set in the menu (Response); it drops to 0.6× when not circling (calmer straight or still) and returns to full when circling. Response is about 50 ms. A single bad pressure reading is limited to ±3 m.
 - **Orientation:** the gravity vector is tracked with the gyro. The accelerometer only corrects it when |a| is within 0.05 g of g0 **and** the unit is not circling (rotation about up < 0.1 rad/s). This prevents bank-induced tilt errors in turbulent thermals. MPU6050 low-pass at 10 Hz.
-- **Calibration:** 6-face accelerometer calibration (offset and scale per axis), stored in its own EEPROM block.
+- **Calibration:** 6-face accelerometer calibration (offset and scale per axis), stored in its own EEPROM block. Needed once per sensor.
+- **Zero tracking:** gyro zero and g0 are measured at power-on as soon as the unit is still (waits up to ~6 s). After ~3 s lying still with flat altitude, they are re-measured automatically if they have drifted, so a bumped start or temperature drift no longer needs a manual Cal.
+- **Screen arrows:** climb/sink arrows follow the live vario every loop. They switch on beyond ±0.1 m/s and off inside ±0.05 m/s.
 - **Audio:** Timer2 fast PWM on D3, with volume set by duty cycle.
   - Climb: XC Tracer-style tone table. Cycle 600 ms at 0 m/s down to 320 ms at 6 m/s, duty 50 → 75 %, loudness ×1 → ×2 from 3 m/s (capped at HIGH). Pitch = base + 250 Hz per m/s.
   - No nervous beeps: a beep cycle is never cut, the first beep needs two detections in a row, and beeping continues down to 0.05 m/s below the threshold.
@@ -55,7 +57,7 @@ Arduino Nano paragliding vario with baro/IMU fusion. Based on the original NX-VA
 The original NX-VARIO uses a standard 1602 LCD with a PCF8574 I2C backpack (0x27). This build uses a **Waveshare LCD1602 I2C** module instead (AiP31068L controller, 0x3E, no backlight control). Pick the firmware that matches your display:
 
 - Waveshare LCD1602 I2C → `nx_vario/`
-- Standard 1602 + PCF8574 backpack → `nx_vario_lcd_i2c/`
+- Standard 1602 + PCF8574 backpack → `nx_vario_lcd_i2c/` (built-in driver, no LCD library; set `LCD_ADDR` to 0x3F if your backpack uses that address)
 
 The case in `case/` is built around the original display.
 
@@ -63,16 +65,17 @@ The case in `case/` is built around the original display.
 
 `BMP180` (iarduino), `Bounce2`, `SBB_CLICK`, plus the display library:
 - `nx_vario/` — Waveshare LCD1602 I2C (AiP31068L, 0x3E): `Waveshare_LCD1602`
-- `nx_vario_lcd_i2c/` — standard 1602 + PCF8574 backpack (original NX-VARIO display, 0x27): `LiquidCrystal_I2C`
+- `nx_vario_lcd_i2c/` — standard 1602 + PCF8574 backpack (original NX-VARIO display, 0x27): none, the driver is built in. It sends the same I2C bytes as `LiquidCrystal_I2C` and is ~0.5 KB smaller.
 
 ## Build notes
 
-- Flash use is about 30.0 KB of 30.7 KB (97%) on the old bootloader, so there is very little room left.
+- Flash use on the Nano (30,720 bytes max): `nx_vario/` 30,610 bytes (99%), `nx_vario_lcd_i2c/` 30,250 bytes (98%). There is almost no room left.
 - Values marked `CAN BE CHANGED!!!` are the tuning parameters.
-- Run the calibration (menu 11) once after assembly. Place the vario still on each face and press button 3.
+- Run the calibration (menu 11) once after assembly. Place the vario still on each face and press button 3. Info (menu 12) shows `Accel OK cal` when a calibration is loaded.
 
 ## Changelog
 
+- **v40:** zero tracking (power-on waits for stillness; gyro zero and g0 re-measured after ~3 s still if they drifted); arrows updated every loop with hysteresis, fixing a stale arrow; fixed settings being reset when Average was saved as OFF. `nx_vario_lcd_i2c/` now uses a built-in LCD driver instead of `LiquidCrystal_I2C`.
 - **v39:** XC Tracer-style beep table (slower in weak lift, longer and louder in strong lift); no nervous beeps (full beep cycles, 0.05 m/s hysteresis, double check before the first beep); turn-aware tilt correction; calmer filter when not circling.
 - **v38:** screen at 5 Hz, MPU6050 10 Hz low-pass, pressure-glitch guard, fixed stuck tone above 3.7 m/s, LED fix.
 - Older versions: see the commit history.
@@ -100,7 +103,7 @@ The case in `case/` is built around the original display.
 ## Files
 
 - `nx_vario/` — firmware, Waveshare display.
-- `nx_vario_lcd_i2c/` — same firmware, standard I2C 1602 display.
+- `nx_vario_lcd_i2c/` — same firmware, standard 1602 + PCF8574 display (built-in driver).
 - `tools/mpu_test_v1/` — MPU6050 test sketch.
 - `docs/wiring.png` — wiring diagram.
 - `docs/menus/`, `docs/video/` — menu photos and demo video.

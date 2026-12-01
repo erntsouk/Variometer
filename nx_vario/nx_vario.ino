@@ -42,8 +42,14 @@ byte sndMode = 0;                   // what is playing: 0 nothing, 1 climb, 2 bu
 float varioS = 0;                   // lightly smoothed vario for the sound
 byte sndDeb = 0;                    // how many times in a row the climb was seen
 float wEff = 0.5;                   // filter speed actually used (follows the Response setting)
+byte arrowShown = 9;                // which arrow the screen shows now (9 = unknown)
+long zG[3];                         // re-zero: sums of raw gyro readings over a still period
+float zAm = 0, zH = 0;              // re-zero: sum of accelerometer size, altitude at the start
+byte zN = 0;                        // re-zero: readings in the still period
+float amLast = 1;                   // previous accelerometer size
+int16_t gLast[3];                   // previous raw gyro readings
 // climb tone table (like XC Tracer): slow beeps in weak lift, longer and louder beeps in strong lift
-const float tV[6]    = {0.0, 1.0, 2.0, 3.0, 4.0, 6.0};      // climb rate, m/s
+const int   tV[6]    = {0, 100, 200, 300, 400, 600};        // climb rate, cm/s
 const int   tCyc[6]  = {600, 540, 470, 400, 350, 320};      // CAN BE CHANGED!!! one beep + gap, ms
 const byte  tDuty[6] = {50, 50, 55, 65, 75, 75};            // CAN BE CHANGED!!! % of the cycle with sound
 const byte  tLoud[6] = {10, 10, 10, 15, 20, 20};            // CAN BE CHANGED!!! loudness x10 (10 = your volume, 20 = double, never above HIGH)
@@ -148,14 +154,11 @@ boolean saveChoice = true;          // selected answer to that question (YES/NO)
 boolean askReset = false;           // is the "Reset all?" question shown
 boolean resetChoice = false;        // selected answer (default NO)
 byte infoCount = 0;                 // which item the info page shows
-#define FW_VERSION "v39"            // program version shown on the info page
+#define FW_VERSION "v40"            // program version shown on the info page
 boolean presChange = false;         // pressure entry mode on/off
 boolean B3Pres = false;             // raise the pressure digit by one when the button is pressed
 boolean TresUPchange = false;       // flag to change the climb threshold with button 3
 boolean TresDNchange = false;       // flag to change the sink threshold with button 3
-boolean AlarmFlag = false;          // fall alarm flag
-boolean Alarm = false;              // fall alarm ON/OFF flag
-boolean AfterAlarmFlag = false;     // flag to clear characters left after the alarm
 boolean AltDifTmpFlag = false;      // flag: was the altitude reset or not (one for all altitudes, the code picks it by cnt)
 byte RespCount = 3;                 // selected vario response speed (index into respOmega)
 const float respOmega[5] = {2.0, 1.4, 1.0, 0.7, 0.5};   // CAN BE CHANGED!!! filter speed for each Response level (higher = trusts the barometer more)
@@ -306,7 +309,7 @@ void loadSettings()
 {
   SavedSettings s;
   EEPROM.get(0, s);
-  if (s.magic == SETTINGS_MAGIC && s.TrUP < 5 && s.TrDN < 5 && s.vol < 4 && s.avg < 5 && s.resp < 5 && s.buz < 6 && s.base >= FREQ_MIN && s.base <= FREQ_MAX && s.presSea > 300.0 && s.presSea < 1200.0)
+  if (s.magic == SETTINGS_MAGIC && s.TrUP < 5 && s.TrDN < 5 && s.vol < 4 && s.avg < 6 && s.resp < 5 && s.buz < 6 && s.base >= FREQ_MIN && s.base <= FREQ_MAX && s.presSea > 300.0 && s.presSea < 1200.0)
     {
       TrUPcount = s.TrUP; TrDNcount = s.TrDN; volCount = s.vol; AvgCount = (s.avg < 6) ? s.avg : 1;
       LED_ON = s.led; button_beep_ON = s.btnBeep; RespCount = s.resp; AutoStart = s.autoStart; baseFreq = s.base; BuzCount = (s.buz < 5) ? s.buz : 4;
@@ -387,13 +390,24 @@ void mpuInit()                      // wake up and calibrate - the vario must be
   mpuWrite(0x1B, 0x00);             // gyro range +-250 deg/s
   mpuWrite(0x1A, 0x05);             // built-in low-pass filter ~10 Hz (the loop runs ~30 Hz, so faster vibration would alias into the vario)
   delay(100);                       //
-  int16_t v[7];
-  float sx = 0, sy = 0, sz = 0, sgx = 0, sgy = 0, sgz = 0;
-  byte n = 0;
-  for (byte i = 0; i < 100; i++)    // average 100 readings (~0.6 s)
+  int16_t v[7], last[7];
+  float sx, sy, sz, sgx, sgy, sgz;
+  byte n;
+  for (byte tries = 0; tries < 10; tries++)   // wait for a still moment (up to ~6 s)
     {
-      if (mpuRead(v)) {sx += v[0]; sy += v[1]; sz += v[2]; sgx += v[4]; sgy += v[5]; sgz += v[6]; n++;}
-      delay(5);
+      sx = 0; sy = 0; sz = 0; sgx = 0; sgy = 0; sgz = 0; n = 0;
+      long mot = 0;                 // how much the readings move from one to the next
+      for (byte i = 0; i < 100; i++)  // average 100 readings (~0.6 s)
+        {
+          if (mpuRead(v))
+            {
+              sx += v[0]; sy += v[1]; sz += v[2]; sgx += v[4]; sgy += v[5]; sgz += v[6];
+              for (byte k = 4; k < 7; k++) {if (n > 0) {mot += abs(v[k] - last[k]);} last[k] = v[k];}
+              n++;
+            }
+          delay(5);
+        }
+      if (mot < 4000) {break;}      // CAN BE CHANGED!!! gyro steady enough - use this measurement
     }
   if (n < 50) {mpuOK = false; return;}
   sx = (sx / (n * 8192.0) - calOff[0]) / calSc[0];          // g  (+-4 g range = 8192 per g), calibration applied
@@ -438,6 +452,34 @@ void fusionUpdate(float hBaro)      // called every time the barometer has a new
       float nm = sqrt(nx*nx + ny*ny + nz*nz);
       ux = nx / nm; uy = ny / nm; uz = nz / nm;
       az = ((ax*ux + ay*uy + a_z*uz) - g0) * 9.81;           // acceleration along "up", gravity removed
+      // RE-ZERO: after ~3 s lying perfectly still, check the gyro zero and gravity - if they moved, measure again (what Cal does)
+      boolean still = (fabs(am - amLast) < 0.01) && (turning == false);
+      amLast = am;
+      for (byte k = 0; k < 3; k++)
+        {
+          if (abs(v[k+4] - gLast[k]) > 39) {still = false;}  // gyro steady within 0.3 deg/s
+          gLast[k] = v[k+4];
+        }
+      if (still)
+        {
+          if (zN == 0) {zH = hEst; zAm = 0; zG[0] = 0; zG[1] = 0; zG[2] = 0;}
+          zAm += am;
+          for (byte k = 0; k < 3; k++) {zG[k] += v[k+4];}
+          zN++;
+        }
+      else {zN = 0;}
+      if (zN >= 90)                 // ~3 s still
+        {
+          zN = 0;
+          float gOld[3] = {gbx, gby, gbz};
+          boolean changed = (fabs(zAm / 90 - g0) > 0.003);   // gravity moved...
+          for (byte k = 0; k < 3; k++) {if (fabs(zG[k] / (90 * 131.0) - gOld[k]) > 0.3) {changed = true;}}   // ...or the gyro zero moved
+          if (changed && (fabs(hEst - zH) < 0.5))            // and the altitude stayed flat (really still, not gliding)
+            {
+              mpuInit();                                       // measure gyro zero, gravity and "up" again
+              fusTime = micros(); vEst = 0; bEst = 0; az = 0;  // restart the filter (altitude kept)
+            }
+        }
     }
   float e = hBaro - hEst;           // how far the barometer disagrees
   if (e > 3) {e = 3;}               // a single bad pressure reading (gust, glitch) can't kick the vario
@@ -733,10 +775,7 @@ if (askLanded == true)                                                  // landi
     return;                                                             //
   }                                                                     //
 
-if (Alarm == false)                                                     // if the alarm is off
 {                                                                       //
-if (AfterAlarmFlag == true)                                             // if the after-alarm clear flag is set
-  {lcd.clear(); AfterAlarmFlag = false;}                                // clear the screen and reset the flag
 
 ///// MAIN WINDOW 1 /////
 if (windowCount == 0)                                                   // if the first main screen is selected
@@ -751,23 +790,7 @@ if (windowCount == 0)                                                   // if th
   else {lcd.print(F(" "));}                                                // otherwise show a blank (" ")
 
 ///// VARIO INDICATION OUTPUT (Arrows) /////
-    if (vario>0.1)                                                      // if vario is positive (>0.1 to allow for sensor error), fill the up arrow
-    {                                                                   //
-      lcd.setCursor(0,0);                                               //
-      lcd.write(byte(2));                                               //
-    }                                                                   // 
-    if (vario<-0.1)                                                     // if vario is negative (<-0.1 to allow for sensor error), fill the down arrow
-    {                                                                   //
-      lcd.setCursor(0,1);                                               //
-      lcd.write(byte(3));                                               //
-    }                                                                   // 
-    if ((vario>=-0.1) && (vario<=0.1))                                  // if vario is zero (-0.02 to 0, to allow for sensor error), show both empty arrows
-    {                                                                   //
-      lcd.setCursor(0,0);                                               //
-      lcd.write(byte(7));                                               //
-      lcd.setCursor(0,1);                                               //
-      lcd.write(byte(0));                                               //
-    }                                                                   // 
+  drawArrows(true);                                                     // both arrow cells, every refresh
 
 ///// VARIO OUTPUT /////
   fmtNum(outvario, varioAvg, 4, 1);                                        // convert vario (float) to a char array rounded to tenths
@@ -850,6 +873,19 @@ if (windowCount == 3)                                                   // if th
 
 ///// TONE WITH VOLUME CONTROL /////
 // /// Buzzer on pin 3 (OC2B). Timer 2 sets the frequency, PWM duty cycle sets the volume.
+void drawArrows(boolean force)                                          // up arrow above +0.1, down arrow below -0.1 (off again inside +-0.05), the other one always empty
+{
+  byte a = arrowShown;
+  if (a > 2) {a = 0;}
+  if (vario > 0.1) {a = 1;}
+  else if (vario < -0.1) {a = 2;}
+  else if (((a == 1) && (vario < 0.05)) || ((a == 2) && (vario > -0.05))) {a = 0;}   // CAN BE CHANGED!!! small gap stops flicker
+  if ((a == arrowShown) && (force == false)) {return;}                  // nothing changed
+  arrowShown = a;
+  lcd.setCursor(0,0); lcd.write(byte((a == 1) ? 2 : 7));                // up arrow: filled or empty
+  lcd.setCursor(0,1); lcd.write(byte((a == 2) ? 3 : 0));                // down arrow: filled or empty
+}
+
 void stopTone()                                                         // stop the sound
 {
   TCCR2A = 0;                                                           //
@@ -1309,7 +1345,6 @@ toneService();                                                          // stop 
 }
 if (sensor.read(3))                                                                       // check for data from the sensor
 {                                                                                         // read the bmp180. Accuracy 0 to 3 in the brackets, 3 is maximum
-if (vario>-0.3) {Alarm = false;}                                                          // check fall alarm ON/OFF
 
 ///// BUTTON 1 SHORT PRESS /////
 if ((b1.update() == 1) && (b1.read() == LOW) && (b1.fell() == 1) && (longpress == false))   // if there was an event, BUTTON 1 is pressed and no long press registered (a short click)
@@ -1799,20 +1834,22 @@ if (busy == false)                                                      //
   else {sndDeb = 0;}                                                    //
   if (sndDeb >= ((sndMode == 1) ? 1 : 2))                               // climb sound (from silence the climb must be seen twice in a row)
   {                                                                     //
-    Alarm = false;                                                      // turn off the alarm
     gLEDtmp = true;                                                     // green LED on climb
+    int vi = varioS * 100;                                              // climb in cm/s (whole numbers - small code)
     byte i = 0;                                                         // find where the climb rate sits in the tone table
-    while ((i < 4) && (varioS > tV[i+1])) {i++;}                        //
-    float f = (varioS - tV[i]) / (tV[i+1] - tV[i]);                     //
-    if (f > 1) {f = 1;}                                                 //
-    if (f < 0) {f = 0;}                                                 //
-    Beep_period = tCyc[i] + (tCyc[i+1] - tCyc[i]) * f;                  // one beep + gap
-    float duty = tDuty[i] + (tDuty[i+1] - tDuty[i]) * f;                // how much of it is sound
-    float loud = (tLoud[i] + (tLoud[i+1] - tLoud[i]) * f) / 10.0;       // louder in strong lift
+    while ((i < 4) && (vi > tV[i+1])) {i++;}                            //
+    int dv = tV[i+1] - tV[i];                                           //
+    int x = vi - tV[i];                                                 //
+    if (x > dv) {x = dv;}                                               //
+    if (x < 0) {x = 0;}                                                 //
+    int cyc = tCyc[i] + (long)(tCyc[i+1] - tCyc[i]) * x / dv;           // one beep + gap, ms
+    int duty = tDuty[i] + (tDuty[i+1] - tDuty[i]) * x / dv;             // % of it with sound
+    int loud = tLoud[i] + (tLoud[i+1] - tLoud[i]) * x / dv;             // louder in strong lift (x10)
+    Beep_period = cyc;                                                  //
     beep = tempo;                                                       //
     sndMode = 1;                                                        //
-    playTone(baseFreq + 250*varioS, Beep_period * duty / 100);          // pitch rises with the climb
-    unsigned int d = OCR2B * loud;                                      //
+    playTone(baseFreq + vi * 5 / 2, (long)cyc * duty / 100);            // pitch +250 Hz per m/s
+    unsigned int d = OCR2B * loud / 10;                                 //
     unsigned int dmax = (unsigned int)OCR2A * volDuty[3] / 100;         // never above the HIGH volume (it distorts)
     OCR2B = (d < dmax) ? d : dmax;                                      //
   }                                                                     //
@@ -1827,7 +1864,6 @@ if (busy == false)                                                      //
   }                                                                     //
   else if (varioS < vario_down)                                         // sink sound
   {                                                                     //
-    Alarm = false;                                                      // turn off the alarm
     rLEDtmp = true;                                                     // red LED on sink
     beep = tempo;                                                       //
     sndMode = 3;                                                        //
@@ -1836,20 +1872,10 @@ if (busy == false)                                                      //
   else {sndMode = 0;}                                                   // silent
 }                                                                       //
 }                                                                       //
-else                                                                    // ... otherwise just show "B" next to the vario value and light the LEDs
+else                                                                    // sound off: the LEDs still show lift / sink
 {                                                                       //
-if ((tempo-beep)>Beep_period)                                           // 
-{                                                                       //
-  beep=tempo;                                                           //
-  if (vario>vario_up && vario<15 )                                      // 15 picked at random
-  {                                                                     //
-    gLEDtmp = true;                                                     // green LED on climb
-  }                                                                     //
-  else if ((vario<vario_down))                      // 
-  {                                                                     //
-    rLEDtmp = true;                                                     // red LED on sink
-  }                                                                     //
-}                                                                       //
+  gLEDtmp = (vario > vario_up);                                         //
+  rLEDtmp = (vario < vario_down);                                       //
 }                                                                       //
 
 ///// LEDS FOR VARIO /////
@@ -1863,7 +1889,10 @@ rLEDtmp = false;                                                        //
 
 ///// START MAIN WINDOW OR MENU /////
 if (MainMenu == false)                                                  // If the MENU is OFF...
-  {if (millis() >= lcdNext) {lcdNext = millis() + 200; lcd_out();}}   // main screen 5 times a second - leaves more time for the sensors
+  {
+    if ((windowCount == 0) && (askLanded == false)) {drawArrows(false);}   // arrows react at once
+    if (millis() >= lcdNext) {lcdNext = millis() + 200; lcd_out();}   // rest of the screen 5 times a second
+  }
 else                                                                    // ... otherwise ...
   {Menu();}                                                             // clear the screen and run the MENU
 
