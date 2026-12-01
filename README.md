@@ -10,11 +10,12 @@ Arduino Nano paragliding vario with baro/IMU fusion. Based on the original NX-VA
 
 ## Features
 
-- **Fusion:** BMP180 + MPU6050, using a third-order complementary filter whose states are altitude, climb rate and accelerometer bias. The gain is selectable in the menu (Response). Response is about 50 ms.
-- **Orientation:** the gravity vector is tracked with the gyro, and the accelerometer only corrects it when |a| is within 0.05 g of g0. This prevents false climb in turns.
+- **Fusion:** BMP180 + MPU6050, using a third-order complementary filter whose states are altitude, climb rate and accelerometer bias. The crossover is set in the menu (Response); it drops to 0.6× when not circling (calmer straight or still) and returns to full when circling. Response is about 50 ms. A single bad pressure reading is limited to ±3 m.
+- **Orientation:** the gravity vector is tracked with the gyro. The accelerometer only corrects it when |a| is within 0.05 g of g0 **and** the unit is not circling (rotation about up < 0.1 rad/s). This prevents bank-induced tilt errors in turbulent thermals. MPU6050 low-pass at 10 Hz.
 - **Calibration:** 6-face accelerometer calibration (offset and scale per axis), stored in its own EEPROM block.
 - **Audio:** Timer2 fast PWM on D3, with volume set by duty cycle.
-  - Climb: pitch and beep rate follow the vario.
+  - Climb: XC Tracer-style tone table. Cycle 600 ms at 0 m/s down to 320 ms at 6 m/s, duty 50 → 75 %, loudness ×1 → ×2 from 3 m/s (capped at HIGH). Pitch = base + 250 Hz per m/s.
+  - No nervous beeps: a beep cycle is never cut, the first beep needs two detections in a row, and beeping continues down to 0.05 m/s below the threshold.
   - Sink: a continuous tone that drops with the sink rate.
   - Weak-lift buzzer: a continuous tone from the set value (−0.3 to 0.0 m/s, or OFF) up to the climb threshold. Pitch and volume both ramp up toward the climb tone.
 - **Average:** 5–30 s, or OFF (live value).
@@ -66,9 +67,15 @@ The case in `case/` is built around the original display.
 
 ## Build notes
 
-- Flash use is about 28.4 KB of 30 KB on the old bootloader, so there isn't much room left.
+- Flash use is about 30.0 KB of 30.7 KB (97%) on the old bootloader, so there is very little room left.
 - Values marked `CAN BE CHANGED!!!` are the tuning parameters.
 - Run the calibration (menu 11) once after assembly. Place the vario still on each face and press button 3.
+
+## Changelog
+
+- **v39:** XC Tracer-style beep table (slower in weak lift, longer and louder in strong lift); no nervous beeps (full beep cycles, 0.05 m/s hysteresis, double check before the first beep); turn-aware tilt correction; calmer filter when not circling.
+- **v38:** screen at 5 Hz, MPU6050 10 Hz low-pass, pressure-glitch guard, fixed stuck tone above 3.7 m/s, LED fix.
+- Older versions: see the commit history.
 
 ## Menus
 
